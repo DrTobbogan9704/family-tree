@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Family tree</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive,noimageindex">
+<meta name="referrer" content="no-referrer">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:20px;background:radial-gradient(ellipse at 50% 35%,#24594d,#12352e 60%,#0c2722);color:#f4ece6;font:17px/1.55 system-ui,sans-serif}
+form{width:100%;max-width:400px}
+h1{font:400 36px/1.1 Georgia,serif;margin:0 0 10px}
+p{margin:0 0 20px;color:#b8d0c6}
+label{display:block;font-weight:600;margin-bottom:6px}
+.box{display:flex;gap:8px}
+input[type=password],input[type=text]{flex:1;min-width:0;height:50px;border:1px solid #47756a;border-radius:10px;background:#0c2722;color:#f4ece6;font:inherit;padding:0 14px}
+button{height:50px;border-radius:10px;font:inherit;cursor:pointer}
+#eye{border:1px solid #47756a;background:none;color:#f4ece6;padding:0 14px}
+#go{width:100%;border:0;background:#f6b99b;color:#241a28;font-weight:600;margin-top:18px}
+#go:disabled{opacity:.7}
+.keep{display:flex;gap:10px;align-items:center;font-weight:400;margin:14px 0 0;min-height:32px}
+.keep input{width:20px;height:20px;accent-color:#f6b99b}
+#msg{color:#ffd0b7;margin:14px 0 0;min-height:1.55em}
+:focus-visible{outline:3px solid #f6b99b;outline-offset:2px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<form id="f" hidden>
+ <h1>Family tree</h1>
+ <p>This is for family. Enter the password you were sent.</p>
+ <label for="pw">Password</label>
+ <div class="box"><input id="pw" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required><button type="button" id="eye" aria-pressed="false">Show</button></div>
+ <label class="keep"><input id="keep" type="checkbox" checked> Remember on this device</label>
+ <button id="go">Open the tree</button>
+ <p id="msg" role="status"></p>
+</form>
+<p id="wait" role="status">Opening…</p>
+<noscript><p>This page needs JavaScript turned on.</p></noscript>
+<script>
+{
+const SALT='Djs08YQP5IGh1JLGY7mbHQ==',N=2000000,K='ft-key-nicole';
+const $=i=>document.getElementById(i),un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const get=()=>{for(const s of ['localStorage','sessionStorage'])try{const v=JSON.parse(window[s].getItem(K));if(v&&v.salt===SALT)return un(v.key)}catch{}return null};
+const put=(k,keep)=>{try{const v=JSON.stringify({salt:SALT,key:btoa(String.fromCharCode(...k))});window[keep?'localStorage':'sessionStorage'].setItem(K,v)}catch{}};
+const drop=()=>{for(const s of ['localStorage','sessionStorage'])try{window[s].removeItem(K)}catch{}};
+const derive=async t=>{const m=await crypto.subtle.importKey('raw',new TextEncoder().encode(t.normalize('NFKC').toLowerCase().replace(/[\s\-_]+/g,'')),'PBKDF2',false,['deriveBits']);
+ return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:un(SALT),iterations:N},m,256))};
+// data.bin = 12-byte nonce, then AES-256-GCM ciphertext of a JSON bundle
+const load=fetch('data.bin').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()});load.catch(()=>{});
+const open=async raw=>{const d=new Uint8Array(await load),k=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+ let b;try{b=await crypto.subtle.decrypt({name:'AES-GCM',iv:d.subarray(0,12)},k,d.subarray(12))}catch{return false}
+ b=JSON.parse(new TextDecoder().decode(b));const img={};
+ for(const [f,s] of Object.entries(b.img))img[f]=URL.createObjectURL(new Blob([un(s)],{type:'image/jpeg'}));
+ window.__ft={family:b.family,img};
+ return ()=>{document.open();document.write(b.html);document.close()}};
+const ask=t=>{$('wait').hidden=true;$('f').hidden=false;$('msg').textContent=t||'';$('go').disabled=false;$('go').textContent='Open the tree'};
+const FAIL='The tree did not load. Check your connection and reload the page.';
+$('eye').onclick=()=>{const on=$('pw').type==='password';$('pw').type=on?'text':'password';$('eye').textContent=on?'Hide':'Show';$('eye').setAttribute('aria-pressed',on)};
+$('f').onsubmit=async e=>{e.preventDefault();$('go').disabled=true;$('go').textContent='Opening…';$('msg').textContent='';
+ try{const k=await derive($('pw').value),go=await open(k);if(!go){ask('That password didn’t work. Check the spelling and try again.');$('pw').select();return}
+  put(k,$('keep').checked);go()}catch{ask(FAIL)}};
+(async()=>{const k=get();if(!k)return ask();try{const go=await open(k);if(go)go();else{drop();ask()}}catch{ask(FAIL)}})();
+}
+</script>
+</body>
+</html>
